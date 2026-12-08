@@ -93,15 +93,6 @@ function isCompressed(format) {
   return !!BLOCK_BYTES[format];
 }
 
-// 第 0 级 mip 的像素数据需要多少字节
-function mip0Bytes(info) {
-  if (isCompressed(info.format)) {
-    return Math.ceil(info.width / 4) * Math.ceil(info.height / 4) * info.blockBytes;
-  }
-  const bpp = info.format === 'RGB24' ? 3 : info.format === 'RGB32' ? 4 : 0;
-  return info.width * info.height * bpp;
-}
-
 // 从 32 位像素值里按掩码取出一个通道，拉伸到 0~255
 function extractChannel(value, mask) {
   if (!mask) return 0;
@@ -118,14 +109,23 @@ function decodeUncompressed(info, buf) {
   const { width: w, height: h, dataOffset, format } = info;
   const out = new Uint8ClampedArray(w * h * 4);
   if (format === 'RGB24') {
-    // 24 位按 BGR 存（最常见的约定）
+    // 通道顺序看掩码；掩码缺失时按最常见的 BGR 处理
+    const { masks } = info;
+    const useMasks = masks.r || masks.g || masks.b;
     for (let y = 0; y < h; y++) {
       let p = dataOffset + y * w * 3;
       for (let x = 0; x < w; x++, p += 3) {
         const i = (y * w + x) * 4;
-        out[i] = buf[p + 2];
-        out[i + 1] = buf[p + 1];
-        out[i + 2] = buf[p];
+        if (useMasks) {
+          const v = buf[p] | (buf[p + 1] << 8) | (buf[p + 2] << 16);
+          out[i] = extractChannel(v, masks.r);
+          out[i + 1] = extractChannel(v, masks.g);
+          out[i + 2] = extractChannel(v, masks.b);
+        } else {
+          out[i] = buf[p + 2];
+          out[i + 1] = buf[p + 1];
+          out[i + 2] = buf[p];
+        }
         out[i + 3] = 255;
       }
     }
@@ -164,4 +164,4 @@ function decodeUncompressed(info, buf) {
   return null; // 其它格式暂不支持
 }
 
-module.exports = { readDds, decodeUncompressed, isCompressed, mip0Bytes, BLOCK_BYTES };
+module.exports = { readDds, decodeUncompressed, isCompressed, BLOCK_BYTES };
