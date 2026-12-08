@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<!-- 用真实的 dds.js / dds-gpu.js 解码 DDS，结果交给主进程写成 PNG 供对比 -->
+<script>
+const fs = require('fs');
+const { ipcRenderer } = require('electron');
+const { readDds, decodeUncompressed, isCompressed } = require('../dds');
+const { decodeCompressed } = require('../dds-gpu');
+
+function toBase64(u8) {
+  let bin = '';
+  const CH = 0x8000;
+  for (let i = 0; i < u8.length; i += CH) {
+    bin += String.fromCharCode.apply(null, u8.subarray(i, i + CH));
+  }
+  return btoa(bin);
+}
+
+(async () => {
+  const paths = await ipcRenderer.invoke('get-paths');
+  const out = [];
+  for (const p of paths) {
+    const name = p.replace(/^.*[\\/]/, '');
+    try {
+      const buf = fs.readFileSync(p);
+      const info = readDds(buf);
+      if (!info) { out.push({ name, error: '不是有效的 DDS' }); continue; }
+      let pixels = null;
+      if (isCompressed(info.format)) {
+        const res = decodeCompressed(info, buf);
+        if (res.error) { out.push({ name, format: info.format, error: res.error }); continue; }
+        pixels = res.data;
+      } else {
+        pixels = decodeUncompressed(info, buf);
+        if (!pixels) { out.push({ name, format: info.format, error: '不支持的未压缩格式' }); continue; }
+      }
+      out.push({
+        name, format: info.format, width: info.width, height: info.height,
+        rgba: toBase64(pixels),
+      });
+    } catch (err) {
+      out.push({ name, error: String(err && err.message ? err.message : err) });
+    }
+  }
+  console.log('[DDS]' + JSON.stringify(out));
+  ipcRenderer.send('done');
+})();
+</script>

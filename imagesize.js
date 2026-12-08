@@ -3,6 +3,7 @@
 // 好处：不用解码整张图，速度极快，打开文件夹时就能算出准确布局。
 // 覆盖 png / jpeg / gif / webp / bmp / ico / svg / avif，其它格式返回 null 由调用方兜底。
 const fs = require('fs');
+const { readDds } = require('./dds');
 
 const HEAD = 4096; // 常规格式的头部都在这个范围内
 
@@ -122,6 +123,8 @@ function readSize(file) {
   try {
     fd = fs.openSync(file, 'r');
     const head = readAt(fd, 0, HEAD) || Buffer.alloc(0);
+    const dds = readDds(head);
+    if (dds) return { w: dds.width, h: dds.height };
     return (
       parsePng(head) || parseGif(head) || parseBmp(head) || parseWebp(head) ||
       parseIco(head) || parseSvg(head) || parseAvif(head) || parseJpeg(fd, head) || null

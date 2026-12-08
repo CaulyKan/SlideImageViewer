@@ -4,8 +4,11 @@
 
 ## 功能
 
-- **格式支持**：jpg / jpeg / jfif / png / gif / webp / bmp / avif / svg / ico，
+- **格式支持**：jpg / jpeg / jfif / png / gif / webp / bmp / avif / svg / ico / dds，
   其中 **GIF 和 WebP 动图原生播放**
+- **DDS（游戏贴图）**：支持未压缩、BC1(DXT1)、BC2(DXT3)、BC3(DXT5)、BC4、BC5、BC7 七类，
+  压缩格式交给显卡驱动解压（和游戏里看到的完全一致）；只取第 0 级 mip 和第一张面/切片。
+  显卡驱动不支持某个格式时会在控制台说明原因
 - **连续平铺**：打开一张图后，同文件夹的所有图片按文件名顺序从左到右铺成一条"胶片"
 - **水平图上下堆叠**：连续两张宽高比达到 4:3 的横图会上下叠放在同一列里，省出横向空间。
   可在右键菜单里关掉
@@ -74,10 +77,14 @@ npm run check-title      # 标题栏在自动播放时确实跟着更新
 npm run check-cursor     # 鼠标指针自动隐藏（真实鼠标事件 + 真实 5 秒等待，
                          #   并且检查指针样式真的作用到了元素上，不只是类名）
 npm run check-window     # 窗口状态记忆：保存 → 恢复
+npm run check-dds        # DDS 解码：与 Pillow 独立解码的结果逐字节对比
 npm run bench            # 性能测量：同屏有多少张图在解码播放、每帧耗时、DOM 变动量
 npm run bench-open       # 性能测量：打开大文件夹各阶段耗时（参数为文件数量）
 npm run shot             # 截图，用来肉眼检查界面效果（--out 路径 图片路径）
 ```
+
+DDS 素材在 `test/dds-fixtures/`（64x64，从真实游戏贴图按压缩块对齐裁剪），
+标准答案由 Pillow 独立解码生成，来源与容差说明见该目录的 README。
 
 测试素材由脚本生成，需要时先跑：
 
@@ -85,6 +92,18 @@ npm run shot             # 截图，用来肉眼检查界面效果（--out 路�
 npm run gen-images       # 10 张测试图（含一张两帧 GIF 动图）
 npm run gen-anim         # 40 张真正的动画 WebP
 ```
+
+## Android 版
+
+`android/` 是同一套胶片条看法的手机/平板实现，安装包为
+`dist/SlideImageViewer-1.0.0-android.apk`（本机 debug 证书签名，可直接侧载）。
+
+- 横屏左右滚、竖屏上下滚；单击分区翻页、单指拖动带惯性、两指上下拖动调速、长按菜单
+- SMB2 / SMB3 浏览（兼容 SMB1），中文目录和带空格文件名正常；服务器密码用系统密钥库加密保存
+- 本地/SMB 文件夹都可以收藏；浏览界面里文件夹和文件可分别选择排序方式
+- 和桌面版的差异：不做「两张横图上下堆叠」，一张图一行/列；没有双指缩放（两指用于调速）
+
+构建与详细说明见 [android/README.md](android/README.md)。
 
 ## 自动编译
 

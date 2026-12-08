@@ -117,7 +117,7 @@ ipcMain.handle('open-file-dialog', async () => {
   const r = await dialog.showOpenDialog(win, {
     title: '打开图片',
     properties: ['openFile'],
-    filters: [{ name: '图片', extensions: ['jpg', 'jpeg', 'jfif', 'png', 'gif', 'webp', 'bmp', 'avif', 'svg', 'ico'] }],
+    filters: [{ name: '图片', extensions: ['jpg', 'jpeg', 'jfif', 'png', 'gif', 'webp', 'bmp', 'avif', 'svg', 'ico', 'dds'] }],
   });
   return r.canceled ? null : r.filePaths[0];
 });

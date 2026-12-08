@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<!-- DDS 解码自检：用真实的 dds.js / dds-gpu.js 解码素材，与参考像素比较 -->
+<script>
+const { ipcRenderer } = require('electron');
+const { readDds, decodeUncompressed, isCompressed } = require('../dds');
+const { decodeCompressed } = require('../dds-gpu');
+
+(async () => {
+  const items = await ipcRenderer.invoke('get-items');
+  const out = [];
+  for (const it of items) {
+    const buf = Buffer.from(it.dds, 'base64');
+    const ref = Buffer.from(it.ref, 'base64');
+    const info = readDds(buf);
+    if (!info) { out.push({ name: it.name, error: '不是有效的 DDS' }); continue; }
+
+    let px = null;
+    if (isCompressed(info.format)) {
+      const res = decodeCompressed(info, buf);
+      if (res.error) { out.push({ name: it.name, format: info.format, error: res.error }); continue; }
+      px = res.data;
+    } else {
+      px = decodeUncompressed(info, buf);
+      if (!px) { out.push({ name: it.name, format: info.format, error: '不支持的未压缩格式' }); continue; }
+    }
+
+    if (px.length !== ref.length) {
+      out.push({ name: it.name, format: info.format, error: `像素数量不符：${px.length} vs ${ref.length}` });
+      continue;
+    }
+    let maxDiff = 0, diffBytes = 0, sumDiff = 0;
+    for (let i = 0; i < ref.length; i++) {
+      const d = Math.abs(px[i] - ref[i]);
+      if (d > 0) { diffBytes++; sumDiff += d; }
+      if (d > maxDiff) maxDiff = d;
+    }
+    out.push({
+      name: it.name, format: info.format, width: info.width, height: info.height,
+      maxDiff, diffBytes, totalBytes: ref.length,
+      meanDiff: +(sumDiff / ref.length).toFixed(3),
+    });
+  }
+  console.log('[DDS]' + JSON.stringify(out));
+  ipcRenderer.send('done');
+})();
+</script>

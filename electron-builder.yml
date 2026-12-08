@@ -12,6 +12,8 @@ files:
   - main.js
   - renderer.js
   - imagesize.js
+  - dds.js
+  - dds-gpu.js
   - index.html
   - style.css
   - package.json

@@ -8,6 +8,7 @@ test/anim/
 
 # 测试截图产物
 test/shot-*.png
+test/dds-out/
 
 # 编辑器与系统
 .vscode/
@@ -15,3 +16,17 @@ test/shot-*.png
 Thumbs.db
 desktop.ini
 *.log
+
+# Android 构建产物与本机配置
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+android/keystore.properties
+android/*.jks
+android/keystore/
+android/.smbtest*
+
+# ZCode 会话文件
+.zcode/

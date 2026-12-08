@@ -5,9 +5,11 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { ipcRenderer } = require('electron');
 const { readSize } = require('./imagesize');
+const { readDds, decodeUncompressed, isCompressed } = require('./dds');
+const { decodeCompressed } = require('./dds-gpu');
 
 // ---------- 常量 ----------
-const IMG_EXTS = new Set(['jpg', 'jpeg', 'jfif', 'png', 'gif', 'webp', 'bmp', 'avif', 'svg', 'ico']);
+const IMG_EXTS = new Set(['jpg', 'jpeg', 'jfif', 'png', 'gif', 'webp', 'bmp', 'avif', 'svg', 'ico', 'dds']);
 const BASE_SPEED = 600;        // 基准速度（像素/秒），显示为 1.0x
 const SPEED_STEP = 120;        // 滚轮每格调节量（0.2x）
 const MAX_SPEED = 6000;
@@ -76,6 +78,40 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const ratioOf = (i) => sizes.get(files[i])?.ratio ?? UNKNOWN_RATIO;
 const urlOf = (i) => pathToFileURL(path.join(dir, files[i])).href;
+const isDds = (i) => /\.dds$/i.test(files[i] || '');
+
+// 解一张 DDS 并画到给定画布上。
+// 压缩格式交给显卡解码，未压缩格式用纯 JS；解不出来就留一块深色占位。
+const ddsFailed = new Set(); // 解不开的文件，避免反复重试
+async function loadDds(i, canvas) {
+  const name = files[i];
+  const full = path.join(dir, name);
+  try {
+    const buf = await fs.promises.readFile(full);
+    const info = readDds(buf);
+    if (!info) throw new Error('不是有效的 DDS 文件');
+    let pixels = null;
+    if (isCompressed(info.format)) {
+      const res = decodeCompressed(info, buf);
+      if (res.error) throw new Error(res.error);
+      pixels = res.data;
+    } else {
+      pixels = decodeUncompressed(info, buf);
+      if (!pixels) throw new Error('暂不支持这种未压缩格式（' + info.format + '）');
+    }
+    // 解码期间可能已经切了文件夹或滚出了范围，那就别再画了
+    if (!canvas.isConnected || pool.get(i)?.el !== canvas) return;
+    canvas.width = info.width;
+    canvas.height = info.height;
+    const ctx = canvas.getContext('2d');
+    ctx.putImageData(new ImageData(pixels, info.width, info.height), 0, 0);
+  } catch (err) {
+    if (canvas.isConnected && pool.get(i)?.el === canvas && !ddsFailed.has(name)) {
+      ddsFailed.add(name);
+      console.warn('DDS 解码失败:', name, '-', err && err.message ? err.message : err);
+    }
+  }
+}
 
 // ---------- 布局 ----------
 // 扫描整个文件夹：连续两张水平图合成一块（上下堆叠），其余各自成块
@@ -189,12 +225,17 @@ function syncPool() {
         live.add(i);
         let rec = pool.get(i);
         if (!rec) {
-          const el = document.createElement('img');
-          el.draggable = false;
-          el.src = urlOf(i);
+          const dds = isDds(i);
+          // DDS 浏览器认不出来，先放一块画布，解码完成后画上去
+          const el = dds ? document.createElement('canvas') : document.createElement('img');
+          if (!dds) {
+            el.draggable = false;
+            el.src = urlOf(i);
+          }
           track.appendChild(el);
           rec = { el, x: 0, y: 0, w: 0, h: 0, shown: null, ver: -1 };
           pool.set(i, rec);
+          if (dds) loadDds(i, el);
           // 这张马上要看到了，尺寸还没测出来的话让它插队
           if (!sizes.has(files[i])) prioritize(i);
         }
@@ -465,6 +506,7 @@ function openPath(p) {
     measureQueue = [];
     inQueue.clear();
     hot.clear();
+    ddsFailed.clear();
 
     // 先定出要看哪一张，再只读它附近的尺寸 —— 这是首屏能秒开的关键
     const start = focusFile ? Math.max(0, files.indexOf(focusFile)) : 0;
