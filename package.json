@@ -14,6 +14,7 @@
     "check-cursor": "electron test/gen-anim.js && electron test/check-cursor.js",
     "check-window": "electron test/check-window.js",
     "check-dds": "electron test/check-dds.js",
+    "dds-dump": "electron test/dds-dump.js",
     "bench": "electron test/gen-anim.js && electron test/bench.js",
     "bench-open": "electron test/bench-open.js",
     "shot": "electron test/shot.js",
