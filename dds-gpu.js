@@ -108,7 +108,7 @@ function decodeCompressed(info, buf) {
   const internalFormat = formats[info.format];
   if (!internalFormat) {
     const ok = supportedFormats();
-    return { error: `显卡驱动不支持 ${info.format} 格式` + (ok.length ? `（支持 ${ok.join('/')}）` : '') };
+    return { error: `暂不支持 ${info.format} 格式` + (ok.length ? `（当前支持 ${ok.join('/')}）` : '') };
   }
 
   const { width: w, height: h } = info;

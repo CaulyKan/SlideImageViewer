@@ -97,7 +97,10 @@ async function loadDds(i, canvas) {
       pixels = res.data;
     } else {
       pixels = decodeUncompressed(info, buf);
-      if (!pixels) throw new Error('暂不支持这种未压缩格式（' + info.format + '）');
+      if (!pixels) {
+        const kind = /^(DXGI_|FOURCC_|BC)/.test(info.format) ? '压缩' : '未压缩';
+        throw new Error(`暂不支持这种${kind}格式（${info.format}）`);
+      }
     }
     // 解码期间可能已经切了文件夹或滚出了范围，那就别再画了
     if (!canvas.isConnected || pool.get(i)?.el !== canvas) return;
@@ -108,9 +111,38 @@ async function loadDds(i, canvas) {
   } catch (err) {
     if (canvas.isConnected && pool.get(i)?.el === canvas && !ddsFailed.has(name)) {
       ddsFailed.add(name);
-      console.warn('DDS 解码失败:', name, '-', err && err.message ? err.message : err);
+      const why = err && err.message ? err.message : String(err);
+      console.warn('DDS 解码失败:', name, '-', why);
+      drawDdsPlaceholder(canvas, why, sizes.get(name)?.ratio);
     }
   }
+}
+
+// 解不开时在位置上画一句原因，免得用户只看到一块空白
+function drawDdsPlaceholder(canvas, why, ratio) {
+  const h = 420;
+  const w = Math.round(h * (ratio && ratio > 0 ? ratio : 1));
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#161616';
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#8a8a8a';
+  ctx.font = '16px "Segoe UI", "Microsoft YaHei", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const lines = ['DDS 无法显示', ...wrapText(why, 26)];
+  const lh = 24;
+  lines.forEach((line, idx) => {
+    ctx.fillText(line, w / 2, h / 2 + (idx - (lines.length - 1) / 2) * lh);
+  });
+}
+
+// 简单按字符数折行（这里只用于显示错误信息）
+function wrapText(text, perLine) {
+  const out = [];
+  for (let i = 0; i < text.length; i += perLine) out.push(text.slice(i, i + perLine));
+  return out.slice(0, 4);
 }
 
 // ---------- 布局 ----------
